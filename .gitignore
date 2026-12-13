@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+data/*.parquet
+runs/
+data/*.pdf
+data/reference/
+# working notes, kept locally only
+SYSTEM.md
+SCOPE.md
+reviews/
+docs/

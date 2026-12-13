@@ -1,0 +1,433 @@
+# Revenue contract: the one place where the question, the definitions and the rules live.
+# The builder, the checker and the fixed-code recompute all read this file, and its sha256
+# goes into every trace. Change behaviour here, not in code.
+#
+# Rule SQL runs in DuckDB against:
+#   v          the file as-is (an in-memory copy; the engine is locked)
+#   scope_all  one column per role found (canonical names below), every row
+#   scope      scope_all restricted to the period, with [population].require_non_null set
+# Placeholders: ${period_start} ${period_end} (TIMESTAMP literals, end exclusive),
+#   ${codes_<table>} (comma list of the codes in [codes.<table>]), and the rule's own params.
+# Each row a rule returns is one candidate finding; its `value` column is tested against
+# `bands` in order and the first match decides the outcome. No row, null value, or no
+# matching band: no finding. Other columns are available to `message` as {name}.
+# Outcomes: note | flag | withhold | refuse_failed | refuse_absent.
+# A rule that can flag or withhold must name `cells` (output dimensions, or "all") and
+# an `action` for the reader; withhold also names the metrics it nulls.
+
+version = "1"
+question = "Revenue by payment type and day"
+# What one row of the file must be. Agents are told; if the rows are something else, they say so.
+subject = "one metered taxi trip in New York City, as reported to the TLC"
+
+[period]
+role = "pickup_at"   # the dominant calendar month of this role is the period
+filename_month = "flag"   # a YYYY-MM in the file name that isn't the data's month: note | flag
+timezone = "America/New_York"   # timestamps are NYC local time; agents convert epoch or zoned values to it
+
+# Built and calibrated against yellow taxi files only. A layout is known by columns it always has (all
+# must be present). Any other file is still screened, mapped and checked by every rule, and the report says
+# it isn't the yellow layout; that alone is not an irregularity, so it is a note.
+[layouts]
+yellow = ["tpep_pickup_datetime", "tpep_dropoff_datetime", "passenger_count", "trip_distance"]
+
+# --- Agent fallback: a required role with no column by name.
+# The builder and the checker each identify the column from the data, for any number of roles. It is
+# used only if both give the same value on every row, its type fits, it reads no other role's column, and
+# every rule in the role's `confirmed_by` can run (those rules then judge the values). A column found under
+# another name is then a note; values the agents converted (text dates, text labels) are a flag.
+# There is no limit on how many roles may be missing: a limit would be fitted to the files we have.
+
+[population]
+require_non_null = ["fare", "gross"]   # rows missing these are excluded from trips (and counted)
+
+# --- Roles: which file columns can play each part. Matched case-insensitively, by name only.
+# Types: timestamp | code (integer, or float holding only whole numbers) | money (integer cents,
+# via the macro to_cents(x), which agents must use too).
+# `meaning` is what agents are told; they are never given the aliases.
+
+[roles.pickup_at]
+meaning = "when the trip started (the meter was engaged)"
+aliases = ["tpep_pickup_datetime", "pickup_datetime"]
+type = "timestamp"
+required = true
+confirmed_by = ["pickup_after_dropoff", "trip_duration"]
+
+[roles.payment_type]
+meaning = "how the passenger paid, as a numeric code (see CODES for payment_type)"
+aliases = ["payment_type"]
+type = "code"
+required = true
+confirmed_by = ["cash_with_tips", "card_tip_rate_low"]   # passenger_count also looks like codes 0-6; tips tell them apart
+
+[roles.fare]
+meaning = "the time-and-distance fare calculated by the meter, excluding fees, taxes, tolls and tips"
+aliases = ["fare_amount"]
+type = "money"
+required = true
+confirmed_by = ["fare_share_of_gross", "gross_below_fare", "fare_scale"]
+
+[roles.gross]
+meaning = "the total amount charged to the passenger, including fees, taxes, tolls and tips"
+aliases = ["total_amount"]
+type = "money"
+required = true
+confirmed_by = ["fare_share_of_gross", "gross_below_fare", "fare_scale"]
+
+[roles.tip]
+meaning = "tip amount recorded on the trip (only recorded for card payments)"
+aliases = ["tip_amount"]
+type = "money"
+required = false
+
+[roles.dropoff_at]
+meaning = "when the trip ended (the meter was disengaged)"
+aliases = ["tpep_dropoff_datetime", "dropoff_datetime"]
+type = "timestamp"
+required = true
+confirmed_by = ["pickup_after_dropoff", "trip_duration"]
+
+[codes.payment_type]
+0 = "Flex Fare"
+1 = "Credit card"
+2 = "Cash"
+3 = "No charge"
+4 = "Dispute"
+5 = "Unknown"
+6 = "Voided trip"
+
+# --- Definition: what agents are told, in plain words. It must describe exactly what
+# [output] computes, so a correct agent has nothing to guess. {role} becomes <role>, defined
+# for the agent by its meaning; {period}, {period_start}, {period_end} become the run's period.
+
+[definition]
+text = [
+  "Query only the table v. Find for yourself which column of v plays each role; cite the evidence.",
+  "Money: wrap every amount in to_cents(...) before summing. All money outputs are integer cents.",
+  "Period: {period}. Include only rows whose {pickup_at} is in [{period_start}, {period_end}). Rows with a null {pickup_at} are excluded.",
+  "Rows whose {fare} or {gross} is null are excluded.",
+  "pickup_date is the calendar date of {pickup_at}, as recorded (no timezone conversion).",
+  "Group by pickup_date and {payment_type}. A null {payment_type} is its own group. Codes not in the payment_type codes are kept as their own groups.",
+  "trips = number of rows in the group.",
+  "fare_revenue_cents = sum of to_cents({fare}). gross_cents = sum of to_cents({gross}).",
+  "Negative amounts are reversals and stay in the sums: reversals = rows with {gross} < 0; reversed_cents = sum of to_cents({gross}) over those rows, 0 if none.",
+]
+
+# --- Output: one row per combination of dimensions, over `scope`.
+
+[[output.dimensions]]
+name = "pickup_date"
+expr = "CAST(pickup_at AS DATE)"
+type = "date"
+
+[[output.dimensions]]
+name = "payment_type"
+expr = "payment_type"
+type = "code"
+labels = "payment_type"
+
+# Metrics must add up across cells (counts and sums, not averages or ratios):
+# code checks on every run that the cells sum to the ungrouped total.
+[[output.metrics]]
+name = "trips"
+expr = "count(*)"
+type = "count"
+
+[[output.metrics]]
+name = "fare_revenue_cents"
+expr = "sum(fare)"
+type = "money"
+
+[[output.metrics]]
+name = "gross_cents"
+expr = "sum(gross)"
+type = "money"
+
+[[output.metrics]]
+name = "reversals"
+expr = "count(*) FILTER (WHERE gross < 0)"
+type = "count"
+
+[[output.metrics]]
+name = "reversed_cents"
+expr = "coalesce(sum(gross) FILTER (WHERE gross < 0), 0)"
+type = "money"
+
+# --- Rules: is it one period?
+
+[[rules]]
+id = "period_not_dominant"
+title = "No single month dominates"
+sql = """
+SELECT count(*) FILTER (WHERE pickup_at >= ${period_start} AND pickup_at < ${period_end})
+       / count(pickup_at) AS value
+FROM scope_all
+"""
+bands = [{ op = "<", at = 0.80, outcome = "refuse_failed" }]
+message = "Only {value:.2%} of pickups fall in {period}, the busiest month; the period would be a guess."
+
+[[rules]]
+id = "out_of_period_rows"
+title = "Rows outside the period"
+sql = """
+SELECT count(*) FILTER (WHERE pickup_at < ${period_start} OR pickup_at >= ${period_end}) AS n_rows,
+       n_rows / count(*) AS value
+FROM scope_all
+"""
+bands = [
+  { op = ">", at = 0.02, outcome = "flag" },
+  { op = ">", at = 0, outcome = "note" },
+]
+cells = "all"
+action = "Period totals exclude these rows; check whether the file mixes months."
+message = "{n_rows:,} rows ({value:.3%}) have pickups outside {period} and are excluded."
+
+[[rules]]
+id = "null_pickup"
+title = "Null pickup times"
+sql = "SELECT count(*) FILTER (WHERE pickup_at IS NULL) AS n_rows, n_rows / count(*) AS value FROM scope_all"
+bands = [
+  { op = ">", at = 0.001, outcome = "refuse_failed" },
+  { op = ">", at = 0, outcome = "note" },
+]
+message = "{n_rows:,} rows ({value:.3%}) have no pickup time and are excluded."
+
+[[rules]]
+id = "null_amounts"
+title = "Null fare or gross"
+sql = """
+SELECT count(*) FILTER (WHERE fare IS NULL OR gross IS NULL) AS n_rows, n_rows / count(*) AS value
+FROM scope_all
+"""
+bands = [
+  { op = ">", at = 0.001, outcome = "refuse_failed" },
+  { op = ">", at = 0, outcome = "note" },
+]
+message = "{n_rows:,} rows ({value:.3%}) have no fare or gross; money we can't place."
+
+# --- Rules: do the mapped columns mean what we think? (a failed check refuses)
+
+[[rules]]
+id = "codes_undocumented"
+title = "Payment codes outside the dictionary"
+sql = """
+SELECT coalesce(sum(gross) FILTER (WHERE gross > 0 AND payment_type NOT IN (${codes_payment_type})), 0)
+         / sum(gross) FILTER (WHERE gross > 0) AS value,
+       list(DISTINCT payment_type) FILTER (WHERE payment_type NOT IN (${codes_payment_type})) AS payment_type
+FROM scope
+"""
+bands = [
+  { op = ">", at = 0.05, outcome = "refuse_failed" },
+  { op = ">", at = 0.005, outcome = "flag" },
+  { op = ">", at = 0, outcome = "note" },
+]
+cells = ["payment_type"]
+action = "Don't map these codes to a known payment type without a dictionary that defines them."
+message = "Codes {payment_type} are not in the dictionary and hold {value:.2%} of gross."
+
+[[rules]]
+id = "one_code_dominates"
+title = "One payment code holds almost every row"
+sql = """
+SELECT max(c) / sum(c) AS value, arg_max(coalesce(CAST(payment_type AS VARCHAR), 'NULL (no payment type)'), c) AS code
+FROM (SELECT payment_type, count(*) AS c FROM scope GROUP BY 1)
+"""
+bands = [{ op = ">", at = 0.95, outcome = "refuse_failed" }]
+message = "Code {code} holds {value:.1%} of rows; payment_type looks defaulted, so the split carries no information."
+
+[[rules]]
+id = "fare_share_of_gross"
+title = "Fare as a share of gross, file-wide"
+sql = "SELECT sum(fare) / sum(gross) AS value FROM scope WHERE gross > 0"
+bands = [
+  { op = "<", at = 0.50, outcome = "refuse_failed" },
+  { op = ">", at = 0.95, outcome = "refuse_failed" },
+]
+message = "Fare is {value:.1%} of gross on charges; fare_amount or total_amount doesn't mean what the contract assumes."
+
+[[rules]]
+id = "fare_scale"
+title = "Fares are in dollars"
+# Median fare, yellow 2010-2026: $7.30 to $16.30. Money stored in cents (x100) or in
+# thousands (/1000) passes every ratio rule, so the scale needs its own check.
+sql = "SELECT median(fare) / 100.0 AS value FROM scope WHERE fare > 0"
+bands = [
+  { op = "<", at = 2, outcome = "refuse_failed" },
+  { op = ">", at = 100, outcome = "refuse_failed" },
+]
+message = "The median fare is ${value:,.2f}; yellow months run $7.30 to $16.30, so amounts are probably not in dollars (cents, or thousands?)."
+
+[[rules]]
+id = "gross_below_fare"
+title = "Gross at least fare"
+sql = "SELECT avg((gross >= fare)::INT) AS value FROM scope WHERE fare > 0"
+bands = [{ op = "<", at = 0.95, outcome = "refuse_failed" }]
+message = "Gross >= fare on only {value:.2%} of rows with a fare; the amount columns look swapped or mislabelled."
+
+[[rules]]
+id = "pickup_after_dropoff"
+title = "Pickup comes before dropoff"
+requires = ["dropoff_at"]
+# Two failures, told apart by size. Most trips ending before they start = the columns are swapped or
+# mislabelled: refuse. A minority = clock errors on some trips (yellow 2009-01: 1.24%, a median of 3 minutes;
+# 2010-01: 0.003%): the day a trip counts on may be off, so flag.
+sql = "SELECT avg((pickup_at <= dropoff_at)::INT) AS value FROM scope WHERE dropoff_at IS NOT NULL"
+bands = [
+  { op = "<", at = 0.50, outcome = "refuse_failed" },
+  { op = "<", at = 0.99, outcome = "flag" },
+]
+cells = "all"
+action = "Some trips have clock errors; a trip near midnight may sit on the wrong day. Treat day totals as approximate by that share."
+message = "Pickup is at or before dropoff on {value:.2%} of rows. Below 50% the time columns are swapped or mislabelled; above it, some trips have clock errors."
+
+# --- Rules: things the reader must know
+
+[[rules]]
+id = "trip_duration"
+title = "Rows last as long as taxi trips"
+# Median pickup-to-dropoff time, yellow 2009-2026: 7.5 to 14.0 minutes. Rows that are not
+# trips (a meal from seating to payment: ~75 min; a sensor or price reading: no duration) fall outside.
+requires = ["dropoff_at"]
+params = { min_minutes = 2, max_minutes = 60 }
+sql = "SELECT quantile_cont(epoch(dropoff_at - pickup_at) / 60.0, 0.5) AS value FROM scope WHERE dropoff_at >= pickup_at"
+bands = [
+  { op = "<", at = 2, outcome = "refuse_failed" },
+  { op = ">", at = 60, outcome = "refuse_failed" },
+]
+message = "The median row lasts {value:,.1f} minutes from pickup to dropoff; taxi months run 7.5 to 14.0. These rows don't look like taxi trips."
+
+[[rules]]
+id = "positive_totals"
+title = "Most trips are charged"
+# Share of trips with gross > 0, yellow 2009-2026: 98.3% to 100%. Ratio rules judge positive amounts only,
+# so a file of mostly zero or negative amounts would otherwise pass them in silence.
+sql = "SELECT avg((gross > 0)::INT) AS value FROM scope"
+bands = [
+  { op = "<", at = 0.50, outcome = "refuse_failed" },
+  { op = "<", at = 0.90, outcome = "flag" },
+]
+cells = "all"
+action = "Many trips are not charged; read the revenue as covering only the charged share."
+message = "Only {value:.1%} of trips have a positive total (yellow months: 98.3% or more)."
+
+[[rules]]
+id = "null_payment_type"
+title = "Null payment type holds money"
+sql = """
+SELECT coalesce(sum(gross) FILTER (WHERE payment_type IS NULL), 0) / sum(gross) AS value,
+       count(*) FILTER (WHERE payment_type IS NULL) AS n_rows,
+       [NULL] AS payment_type
+FROM scope WHERE gross > 0
+"""
+# Yellow: 0% in every month measured (2011-2026). Any share is unusual; above 5% the split is materially
+# incomplete, and above half the money it means little.
+bands = [
+  { op = ">", at = 0.50, outcome = "refuse_failed" },
+  { op = ">", at = 0.05, outcome = "flag" },
+  { op = ">", at = 0, outcome = "note" },
+]
+cells = ["payment_type"]
+action = "Treat the payment split as incomplete by this share; these trips are not assigned to any type."
+message = "{n_rows:,} rows with no payment type and positive gross hold {value:.2%} of gross; reported as their own row."
+
+[[rules]]
+id = "zero_row_days"
+title = "Days in the period with no trips"
+sql = """
+SELECT CAST(range AS DATE) AS pickup_date, 1 AS value
+FROM range(${period_start}, ${period_end}, INTERVAL 1 DAY)
+WHERE CAST(range AS DATE) NOT IN (SELECT DISTINCT CAST(pickup_at AS DATE) FROM scope)
+"""
+bands = [{ op = "always", outcome = "flag" }]
+cells = ["pickup_date"]
+action = "Treat the period as incomplete: this day has no trips at all."
+message = "{pickup_date} has no trips."
+
+[[rules]]
+id = "implausible_trip_amount"
+title = "A single trip costs more than any metered trip can"
+# Largest believable yellow trip: $2,560 (2026-01). Beyond $5,000: $325k cash fare (2025-06),
+# a $3.95M tip (2015-01), 13 cells with trips up to $623k (2019-01).
+params = { max_dollars = 5000 }
+sql = """
+SELECT CAST(pickup_at AS DATE) AS pickup_date, payment_type,
+       max(abs(gross)) / 100.0 AS value, count(*) AS n_trips
+FROM scope WHERE abs(gross) > ${max_dollars} * 100
+GROUP BY ALL
+"""
+bands = [{ op = ">", at = 0, outcome = "flag" }]
+cells = ["pickup_date", "payment_type"]
+action = "Read these cells as inflated by roughly the amount shown: the file records it, but no metered trip costs that much."
+message = "{n_trips} trip(s) on {pickup_date}, payment type {payment_type}, over ${max_dollars:,} (largest ${value:,.2f})."
+
+[[rules]]
+id = "cash_with_tips"
+title = "Cash rows carrying card tips"
+requires = ["tip"]
+params = { cash = 2, card = 1 }
+sql = """
+SELECT avg((tip > 0)::INT) AS value, [${card}, ${cash}] AS payment_type
+FROM scope WHERE payment_type = ${cash}
+"""
+# Yellow 2011-2026: 0.00% to 0.05% of cash trips tipped.
+bands = [
+  { op = ">", at = 0.05, outcome = "refuse_failed" },
+  { op = ">", at = 0.02, outcome = "flag" },
+]
+cells = ["payment_type"]
+action = "Treat the card/cash split as uncertain by this share: card trips may be labelled cash."
+message = "{value:.2%} of cash rows have a tip, which is only recorded for card."
+
+[[rules]]
+id = "card_tip_rate_low"
+title = "Card rows rarely tipped"
+requires = ["tip"]
+params = { card = 1 }
+# Yellow 2011-2026: 90.5% to 97.6% of card trips tipped.
+sql = "SELECT avg((tip > 0)::INT) AS value FROM scope WHERE payment_type = ${card}"
+bands = [
+  { op = "<", at = 0.50, outcome = "refuse_failed" },
+  { op = "<", at = 0.70, outcome = "note" },
+]
+message = "Only {value:.1%} of card rows have a tip (usually ~90%); cash may be labelled card."
+
+[[rules]]
+id = "duplicate_rows"
+title = "Exact duplicate rows"
+sql = """
+WITH c AS (SELECT (SELECT count(*) FROM v) AS total, (SELECT count(*) FROM (SELECT DISTINCT * FROM v)) AS distinct_rows)
+SELECT total - distinct_rows AS n_rows, (total - distinct_rows) / total AS value FROM c
+"""
+bands = [
+  { op = ">", at = 0.05, outcome = "refuse_failed" },
+  { op = ">", at = 0.001, outcome = "flag" },
+  { op = ">", at = 0, outcome = "note" },
+]
+cells = "all"
+action = "Duplicates are counted, not removed; discount totals by their share."
+message = "{n_rows:,} exact duplicate rows ({value:.3%}) are included in the totals."
+
+[[rules]]
+id = "repeated_trips"
+title = "The same trip, repeated with only other columns differing"
+# Rows equal on every role column. Modern months: 0 to 0.02%. 2009-2011: 11-14%, because times are
+# to the minute and fares come in steps, so different trips collide. A file appended to itself is
+# exactly 50% (whatever an added row-id column says), so only a large share can be told apart.
+sql = """
+WITH t AS (SELECT count(*) AS total, (SELECT count(*) FROM (SELECT DISTINCT * FROM scope_all)) AS distinct_rows FROM scope_all)
+SELECT total - distinct_rows AS n_rows, (total - distinct_rows) / total AS value FROM t
+"""
+bands = [{ op = ">", at = 0.30, outcome = "refuse_failed" }]
+message = "{n_rows:,} rows ({value:.1%}) repeat another row on every column the answer uses; the file looks duplicated."
+
+[[rules]]
+id = "reversals_netted"
+title = "Reversals netted"
+sql = """
+SELECT count(*) FILTER (WHERE gross < 0) AS n_rows,
+       coalesce(sum(gross) FILTER (WHERE gross < 0), 0) / 100 AS amount,
+       n_rows / count(*) AS value
+FROM scope
+"""
+bands = [{ op = ">", at = 0, outcome = "note" }]
+message = "{n_rows:,} negative rows ({value:.2%}) worth {amount:,.2f} are netted inside their cells."

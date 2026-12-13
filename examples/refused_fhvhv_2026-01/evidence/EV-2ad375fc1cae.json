@@ -1,0 +1,1 @@
+{"id": "EV-2ad375fc1cae", "kind": "sql", "producer": "builder", "query": "SELECT count(*) AS n_rows, count(DISTINCT hvfhs_license_num) AS lic, sum(CASE WHEN tips > 0 THEN 1 ELSE 0 END) AS tip_rows FROM v", "columns": ["n_rows", "lic", "tip_rows"], "rows": [[20940373, 2, 4068318]], "result_sha": "2d7eb490014f28619698e3b77631ba037debb8f441f85f4c43081a986f72b4b8"}

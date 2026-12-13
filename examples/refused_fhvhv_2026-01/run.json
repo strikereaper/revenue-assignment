@@ -1,0 +1,94 @@
+{
+  "verdict": "REFUSED_ABSENT",
+  "transient": false,
+  "file": "data/fhvhv_tripdata_2026-01.parquet",
+  "file_sha256": "d7cdc852912fd7864166448a93cb40d7d6b09f136057b10ae31e9bb53d59c6f2",
+  "contract_sha256": "feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63",
+  "answer_sha": "bae2d3834a8169e09f5ac2da9b8e6526fac34d1431299deefedabcc4ee62c37d",
+  "trace_head": "81dc8417f6fb166ee262e6d33640ef34502fee8066b68a887e3067329e63ce90",
+  "period": null,
+  "counts": {},
+  "mapping": {
+    "pickup_at": {
+      "code": "pickup_datetime",
+      "builder": null,
+      "checker": null
+    },
+    "dropoff_at": {
+      "code": "dropoff_datetime",
+      "builder": null,
+      "checker": null
+    }
+  },
+  "agents": {
+    "builder": [
+      {
+        "status": "submitted",
+        "reason": "",
+        "steps": 3,
+        "tokens": 12158,
+        "problem": "mapping roles code can't use"
+      }
+    ],
+    "checker": [
+      {
+        "status": "submitted",
+        "reason": "",
+        "steps": 2,
+        "tokens": 9831,
+        "problem": "mapping roles code can't use"
+      }
+    ]
+  },
+  "audit": null,
+  "findings": [
+    {
+      "rule_id": "optional_role_absent",
+      "outcome": "note",
+      "message": "No column for optional role 'tip'; rules skipped: ['cash_with_tips', 'card_tip_rate_low'].",
+      "action": null,
+      "cells": null,
+      "details": {
+        "role": "tip"
+      }
+    },
+    {
+      "rule_id": "roles_not_named",
+      "outcome": "note",
+      "message": "Code has no usable column for payment_type (no column by name), fare (no column by name), gross (no column by name); the builder and the checker will each map them from the data.",
+      "action": null,
+      "cells": null,
+      "details": {}
+    },
+    {
+      "rule_id": "role_missing",
+      "outcome": "refuse_absent",
+      "message": "Code has no usable column for ['payment_type', 'fare', 'gross'], and builder and checker found none either. The builder said: The rows of v are not metered NYC taxi trips. They are TLC High-Volume For-Hire Vehicle (HVFHS) trip records \u2014 i.e. app-dispatched rides from Uber/Lyft-type licensees: hvfhs_license_num takes only HV0003 (15,245,631 rows) and HV0005 (5,694,742 rows) with matching dispatching_base_num B03404/B03406 (EV-4f940d435c7a, EV-27a5be539d51), and the schema is the HVFHS schema (base_passenger_fare, bcf, driver_pay, shared_request_flag/shared_match_flag, wav/access-a-ride flags, cbd_congestion_fee) rather than the yellow/green taxi schema (fare, extra, mta_tax, tip_amount, tolls_amount, total_amount, payment_type). Crucially, there is no column playing the required <payment_type> role at all: no numeric payment code column exists (the only low-cardinality columns are the Y/N flags shared_request_flag/shared_match_flag, EV-b48441975116), and HVFHS records carry no payment_type field. The required <gross> role (total amount charged to the passenger) also has no column: the table has component amounts (base_passenger_fare, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, tips, cbd_congestion_fee) but no total_amount column, so gross would have to be fabricated. Per the contract, I do not substitute other columns or answer a different question. The checker said: The rows of v are not metered taxi trips. They are high-volume for-hire vehicle (HVFHS) trip records: hvfhs_license_num takes only HV0003 and HV0005 (Uber and Lyft-style app dispatch licences, EV-6360bb20c069), and dispatching_base_num, shared_request_flag and driver_pay are HVFHS fields. The contract's required payment_type role cannot be mapped: v has no payment_type column, and no column holds numeric codes 0-6. The only money fields are base_passenger_fare, tips, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, driver_pay and cbd_congestion_fee (EV-4cb5c697a529 shows sample values). Mapping those onto the taxi roles would be inventing a payment type, so I have not produced the table.",
+      "action": null,
+      "cells": null,
+      "details": {}
+    }
+  ],
+  "stages": [
+    {
+      "stage": "screen",
+      "status": "ok",
+      "text": "pickup_at=pickup_datetime dropoff_at=dropoff_datetime; for the agents: payment_type, fare, gross"
+    },
+    {
+      "stage": "load",
+      "status": "ok",
+      "text": "20,940,373 rows, sha d7cdc852, engine locked"
+    },
+    {
+      "stage": "agents map",
+      "status": "refused",
+      "text": "Code has no usable column for ['payment_type', 'fare', 'gross'], and builder and checker found none either. The builder said: The rows of v are not metered NYC taxi trips. They are TLC High-Volume For-Hire Vehicle (HVFHS) trip records \u2014 i.e. app-dispatched rides from Uber/Lyft-type licensees: hvfhs_license_num takes only HV0003 (15,245,631 rows) and HV0005 (5,694,742 rows) with matching dispatching_base_num B03404/B03406 (EV-4f940d435c7a, EV-27a5be539d51), and the schema is the HVFHS schema (base_passenger_fare, bcf, driver_pay, shared_request_flag/shared_match_flag, wav/access-a-ride flags, cbd_congestion_fee) rather than the yellow/green taxi schema (fare, extra, mta_tax, tip_amount, tolls_amount, total_amount, payment_type). Crucially, there is no column playing the required <payment_type> role at all: no numeric payment code column exists (the only low-cardinality columns are the Y/N flags shared_request_flag/shared_match_flag, EV-b48441975116), and HVFHS records carry no payment_type field. The required <gross> role (total amount charged to the passenger) also has no column: the table has component amounts (base_passenger_fare, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, tips, cbd_congestion_fee) but no total_amount column, so gross would have to be fabricated. Per the contract, I do not substitute other columns or answer a different question. The checker said: The rows of v are not metered taxi trips. They are high-volume for-hire vehicle (HVFHS) trip records: hvfhs_license_num takes only HV0003 and HV0005 (Uber and Lyft-style app dispatch licences, EV-6360bb20c069), and dispatching_base_num, shared_request_flag and driver_pay are HVFHS fields. The contract's required payment_type role cannot be mapped: v has no payment_type column, and no column holds numeric codes 0-6. The only money fields are base_passenger_fare, tips, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, driver_pay and cbd_congestion_fee (EV-4cb5c697a529 shows sample values). Mapping those onto the taxi roles would be inventing a payment type, so I have not produced the table."
+    }
+  ],
+  "models": {
+    "builder": "deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8",
+    "checker": "anthropic/claude-haiku-5.5 @ claude-on-aws"
+  },
+  "seconds": 31.5
+}

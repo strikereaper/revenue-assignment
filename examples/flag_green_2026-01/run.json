@@ -1,0 +1,191 @@
+{
+  "verdict": "FLAG",
+  "transient": false,
+  "file": "data/green_tripdata_2026-01.parquet",
+  "file_sha256": "b0b188cd9ded91a9dfc931d9250aaca09fe388355d87802422707c6fc14762e0",
+  "contract_sha256": "feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63",
+  "answer_sha": "b0985683605f96f7f727b7273382b472312f41e11031f863ed6bda787036d891",
+  "trace_head": "0b1f77203bf83d2f5d02455206035c073a7ba9cc656f67e063265fd449ea52b8",
+  "period": "2026-01",
+  "counts": {
+    "file_rows": 40272,
+    "in_scope": 40250,
+    "outside_period": 22,
+    "null_amounts": 0,
+    "excluded": 22
+  },
+  "mapping": {
+    "pickup_at": {
+      "code": "lpep_pickup_datetime",
+      "builder": "lpep_pickup_datetime",
+      "checker": "lpep_pickup_datetime"
+    },
+    "payment_type": {
+      "code": "payment_type",
+      "builder": "payment_type",
+      "checker": "payment_type"
+    },
+    "fare": {
+      "code": "fare_amount",
+      "builder": "fare_amount",
+      "checker": "fare_amount"
+    },
+    "gross": {
+      "code": "total_amount",
+      "builder": "total_amount",
+      "checker": "total_amount"
+    },
+    "tip": {
+      "code": "tip_amount",
+      "builder": "tip_amount",
+      "checker": "tip_amount"
+    },
+    "dropoff_at": {
+      "code": "lpep_dropoff_datetime",
+      "builder": "lpep_dropoff_datetime",
+      "checker": "lpep_dropoff_datetime"
+    }
+  },
+  "agents": {
+    "builder": [
+      {
+        "status": "submitted",
+        "reason": "",
+        "steps": 5,
+        "tokens": 23049,
+        "problem": null
+      }
+    ],
+    "checker": [
+      {
+        "status": "submitted",
+        "reason": "",
+        "steps": 3,
+        "tokens": 16727,
+        "problem": null
+      }
+    ]
+  },
+  "audit": {
+    "submitted": true,
+    "probes": [
+      "EV-e3aa9f16395e",
+      "EV-a4f6979537ab",
+      "EV-26ec070f4e10",
+      "EV-22d2afed4174",
+      "EV-f8ff2a18ac6c",
+      "EV-e4bf9220b831"
+    ],
+    "steps": 6,
+    "tokens": 39834
+  },
+  "findings": [
+    {
+      "rule_id": "roles_not_named",
+      "outcome": "note",
+      "message": "Code has no usable column for pickup_at (no column by name), dropoff_at (no column by name); the builder and the checker will each map them from the data.",
+      "action": null,
+      "cells": null,
+      "details": {}
+    },
+    {
+      "rule_id": "roles_mapped_by_agents",
+      "outcome": "note",
+      "message": "Code had no usable column for pickup_at, dropoff_at. Both agents independently mapped pickup_at = lpep_pickup_datetime, dropoff_at = lpep_dropoff_datetime, giving the same value on every row; code then ran every check on that choice, including the rules that confirm it.",
+      "action": null,
+      "cells": null,
+      "details": {}
+    },
+    {
+      "rule_id": "layout",
+      "outcome": "note",
+      "message": "Not the layout the thresholds were calibrated on (yellow); every check still ran on it.",
+      "action": null,
+      "cells": null,
+      "details": {}
+    },
+    {
+      "rule_id": "out_of_period_rows",
+      "outcome": "note",
+      "message": "22 rows (0.055%) have pickups outside 2026-01 and are excluded.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "n_rows": 22,
+        "value": 0.0005462852602304331
+      }
+    },
+    {
+      "rule_id": "null_payment_type",
+      "outcome": "flag",
+      "message": "5,378 rows with no payment type and positive gross hold 17.61% of gross; reported as their own row.",
+      "action": "Treat the payment split as incomplete by this share; these trips are not assigned to any type.",
+      "cells": {
+        "payment_type": [
+          null
+        ]
+      },
+      "details": {
+        "value": 0.1760746403495991,
+        "n_rows": 5378,
+        "payment_type": [
+          null
+        ]
+      }
+    },
+    {
+      "rule_id": "reversals_netted",
+      "outcome": "note",
+      "message": "120 negative rows (0.30%) worth -1,389.55 are netted inside their cells.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "n_rows": 120,
+        "amount": -1389.55,
+        "value": 0.0029813664596273293
+      }
+    }
+  ],
+  "stages": [
+    {
+      "stage": "screen",
+      "status": "ok",
+      "text": "payment_type=payment_type fare=fare_amount gross=total_amount tip=tip_amount; for the agents: pickup_at, dropoff_at"
+    },
+    {
+      "stage": "load",
+      "status": "ok",
+      "text": "40,272 rows, sha b0b188cd, engine locked"
+    },
+    {
+      "stage": "agents map",
+      "status": "ok",
+      "text": "pickup_at = lpep_pickup_datetime, dropoff_at = lpep_dropoff_datetime"
+    },
+    {
+      "stage": "checks",
+      "status": "ok",
+      "text": "period 2026-01, 40,250 rows in scope, 22 excluded, 147 cells recomputed, 1 flag, 5 note"
+    },
+    {
+      "stage": "builder",
+      "status": "ok",
+      "text": "5 steps, 23,049 tokens; mapping agrees, 147 of 147 cells exact; result EV-a9a302199ad5"
+    },
+    {
+      "stage": "checker",
+      "status": "ok",
+      "text": "3 steps, 16,727 tokens; mapping agrees, 147 of 147 cells exact; result EV-2327effc99a6"
+    },
+    {
+      "stage": "audit",
+      "status": "ok",
+      "text": "6 probes, 0 objection(s) as notes, 6 steps, 39,834 tokens"
+    }
+  ],
+  "models": {
+    "builder": "deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8",
+    "checker": "anthropic/claude-haiku-5.5 @ claude-on-aws"
+  },
+  "seconds": 51.6
+}
