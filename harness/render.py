@@ -49,7 +49,7 @@ def write_run(run: "Run") -> None:
         "agents": {a: o.attempts for a, o in run.agents.items()},
         "audit": None if run.audit is None else {"submitted": run.audit.submitted, "probes": run.audit.probes_run,
                                                   "steps": run.audit.loop.steps, "tokens": run.audit.loop.tokens},
-        "findings": [asdict(f) for f in run.findings], "stages": run.stages, "models": run.models,
+        "findings": [asdict(f) for f in run.findings], "checked": run.checked, "stages": run.stages, "models": run.models,
         "seconds": round(time.time() - run.started, 1),
     }
     (run.run_dir / "run.json").write_text(json.dumps(summary, indent=2, default=str))
@@ -138,6 +138,16 @@ def report(run: "Run", s: dict[str, Any]) -> str:
             add(f"- **{f.outcome}** `{f.rule_id}`: {f.message}" + (f" Action: {f.action}" if f.action else ""))
         add("")
 
+    if run.checked:
+        add("## Checks run\n")
+        add(f"Every rule in the contract, run by code on this file ({len(run.checked)} rules). "
+            "Thresholds and the numbers behind them are in the contract.\n")
+        add("| rule | what it checks | measured | result |\n|---|---|---:|---|")
+        for r in run.checked:
+            v = r["value"]
+            add(f"| `{r['rule']}` | {r['title']} | {'-' if v is None else v} | {r['result']} |")
+        add("")
+
     if s["mapping"]:
         agents = list(run.agents)
         add("## Column mapping\n")
@@ -154,7 +164,8 @@ def report(run: "Run", s: dict[str, Any]) -> str:
             "Each part is counted separately; code checks they add up, and that the cells sum to the totals.\n")
 
     add("## Definition\n")
-    subs = defaultdict(str, {r: f"`{col}`" for r, col in run.mapping.items()} | {"period": run.period or "?"})
+    subs = defaultdict(str, {r: f"<{r}>" for r in c.roles} | {r: f"`{col}`" for r, col in run.mapping.items()} | {"period": run.period or "not set",
+                       "period_start": "<first day of the month>", "period_end": "<first day of the next month>"})
     if run.period:
         y, m = map(int, run.period.split("-"))
         subs |= {"period_start": f"{y}-{m:02d}-01 00:00:00", "period_end": f"{y + m // 12}-{m % 12 + 1:02d}-01 00:00:00"}

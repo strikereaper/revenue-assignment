@@ -8,7 +8,7 @@ import pytest
 
 from harness.controller import main, run_file
 from harness.trace import verify
-from tests.test_agents import CONTRACT, RESULT_SQL, StubLLM, submission
+from tests.test_agents import CONTRACT, RESULT_SQL, StubLLM, last_evidence, submission
 from tests.test_checks import CLEAN
 
 WRONG_SQL = RESULT_SQL.replace("sum(to_cents(fare_amount)) AS f", "sum(to_cents(fare_amount)) + 1 AS f")
@@ -204,8 +204,9 @@ def test_a_wrong_column_both_agents_agree_on_is_caught_by_the_confirming_rules(r
 
 
 def test_agents_that_find_nothing_leave_the_role_absent(renamed, tmp_path):
-    nothing = [lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
-                                      "reason": "no column holds a meter fare"})]]
+    nothing = [lambda m: [("sql", {"query": "SELECT count(*) FROM v"})],
+               lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
+                                      "reason": f"no column holds a meter fare ({last_evidence(m)})"})]]
     run, code = go(renamed, tmp_path, nothing, nothing)
     assert (run.verdict, code) == ("REFUSED_ABSENT", 20)
 
@@ -230,8 +231,9 @@ def test_agents_try_however_many_roles_are_unnamed(tmp_path):
     select = CLEAN.replace("AS fare_amount", "AS f1").replace("AS total_amount", "AS g1").replace("AS payment_type", "AS p1")
     path = tmp_path / "trips.parquet"
     duckdb.execute(f"COPY ({select}) TO '{path}' (FORMAT parquet)")
-    nothing = [lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
-                                      "reason": "no payment code column"})]]
+    nothing = [lambda m: [("sql", {"query": "SELECT count(*) FROM v"})],
+               lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
+                                      "reason": f"no payment code column ({last_evidence(m)})"})]]
     run, code = go(path, tmp_path, nothing, nothing)
     assert (run.verdict, code) == ("REFUSED_ABSENT", 20) and "builder and checker found none either" in run.findings[-1].message
     assert set(run.agents) == {"builder", "checker"}  # their work is on record even though the run stopped

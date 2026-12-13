@@ -33,17 +33,17 @@ Any month or type works; just change the file name (`green_tripdata_…`, `fhvhv
 | 20 | `REFUSED_FAILED` (the answer may be in the file but we couldn't prove it) or `REFUSED_ABSENT` (it isn't in the file) |
 | 2 | setup problem (no key, or the same model for both agents); nothing ran |
 
-**No key?** Run code's checks and table on their own: `uv run python -m harness.checks FILE --table`. **Tests:** `uv run pytest -q` runs 105 tests in about 3 s with no network. Tests on the real files are skipped if you haven't downloaded them.
+**No key?** Run code's checks and table on their own: `uv run python -m harness.checks FILE --table`. **Tests:** `uv run pytest -q` runs 106 tests in about 3 s with no network. Tests on the real files are skipped if you haven't downloaded them.
 
 ## What a run writes: `runs/<UTC time>-<file sha>/`
 
 | File | What's in it |
 |---|---|
-| `report.md` | The verdict and what it means, totals, one line per stage on why, flags and notes, which column each agent used, what was excluded, the definition, the audit, models and hashes |
+| `report.md` | The verdict and what it means, totals, one line per stage on why, flags and notes, every rule with what it measured and its result, which column each agent used, what was excluded, the definition, the audit, models and hashes |
 | `output.csv` | Only when numbers ship. One row per pickup day and payment type: `payment_type_label, trips, fare_revenue, gross, reversals, reversed`, and `withheld_by` if a rule blanked a cell |
 | `evidence/EV-*.json` | Every query an agent ran: the SQL, the result and its hash. Every shipped number comes from one of these |
-| `trace.jsonl` | Every stage, model call and tool call, each line hashed with the one before. Check it with `uv run python -m harness.trace runs/<id>` |
-| `run.json` | The same as data: verdict, counts, columns, agent attempts, findings, `answer_sha` (the same file always gives the same hash) |
+| `trace.jsonl` | Every stage, every rule's result, every model call and tool call, each line hashed with the one before. Check it with `uv run python -m harness.trace runs/<id>` |
+| `run.json` | The same as data: verdict, counts, columns, rules run, agent attempts, findings, `answer_sha` (the same file always gives the same hash) |
 
 ## Examples
 
@@ -51,9 +51,9 @@ Three real runs are in [`examples/`](examples/):
 
 | Folder | File | Verdict | What happened |
 |---|---|---|---|
-| [`pass_yellow_2026-01`](examples/pass_yellow_2026-01/report.md) | yellow, Jan 2026, 3.7M rows (what it was built on) | **PASS**, exit 0, 72 s | Builder (8 steps) and checker (3 steps) picked the same columns as code and matched all 155 cells to the cent. The audit ran 8 probes and raised no objections |
-| [`flag_green_2026-01`](examples/flag_green_2026-01/report.md) | green, Jan 2026 (a type it wasn't built on) | **FLAG**, exit 10, 52 s | Green's time columns (`lpep_*`) aren't names the contract knows, so both agents found them; that's a note. Both matched all 147 cells. Flagged because 17.6% of the money has no payment type |
-| [`refused_fhvhv_2026-01`](examples/refused_fhvhv_2026-01/report.md) | high-volume for-hire, Jan 2026, 21M rows | **REFUSED_ABSENT**, exit 20, 32 s | No column is named for payment type, fare or total. Both agents looked at the data on their own and said these are for-hire trips (Uber, Lyft) with no payment type or meter fare |
+| [`pass_yellow_2026-01`](examples/pass_yellow_2026-01/report.md) | yellow, Jan 2026, 3.7M rows (what it was built on) | **PASS**, exit 0, 88 s | Builder (10 steps) and checker (3 steps) picked the same columns as code and matched all 155 cells to the cent. The audit ran 5 probes and left 4 notes, among them a $2,500 trip with zero distance and one trip that ends before it starts |
+| [`flag_green_2026-01`](examples/flag_green_2026-01/report.md) | green, Jan 2026 (a type it wasn't built on) | **FLAG**, exit 10, 60 s | Green's time columns (`lpep_*`) aren't names the contract knows, so both agents found them; that's a note. Both matched all 147 cells. Flagged because 17.6% of the money has no payment type |
+| [`refused_fhvhv_2026-01`](examples/refused_fhvhv_2026-01/report.md) | high-volume for-hire, Jan 2026, 21M rows | **REFUSED_ABSENT**, exit 20, 42 s | No column is named for payment type, fare or total. Both agents looked at the data on their own and said these are for-hire trips (Uber, Lyft) with no payment type or meter fare |
 
 In the PASS and FLAG runs, `report.md` ("Why") shows what the answer was accepted on:
 - the evidence IDs of the builder's and checker's result queries (in `evidence/`);
@@ -87,20 +87,21 @@ The thresholds were set from yellow files only (2009–2026), and the contract's
 
 ## Assumptions (where the brief doesn't say)
 
-1. The period is the month with the most pickups, not the month in the file name. If they differ, the run is flagged.
-2. Built for yellow. A different file isn't flagged just for being different. The report notes it isn't the yellow layout, and it's flagged or refused only if a rule finds a problem.
-3. Codes 3–6 (no charge, dispute, unknown, voided) keep their own rows; the reader decides what to do with them.
+1. The period is the month with the most pickups, not the month in the file name; if they differ, the run is flagged.
+2. Built for yellow: another kind of file is noted as such, and flagged or refused only if a rule finds a problem.
+3. Codes 3–6 (no charge, dispute, unknown, voided) keep their own rows, for the reader to judge.
 4. Every amount is rounded to the cent before adding, so all three tables add the same whole numbers.
-5. We never guess a payment type. Tips are only used to doubt a label (cash with a tip, card without one). With no tip column we can't confirm the payment codes, so the run is flagged.
-6. Times are NYC local time as recorded; we don't convert them. If the agents have to convert epoch numbers or times with a zone, they convert to NYC time. The engine runs in UTC so the result doesn't depend on the machine.
-7. Columns are matched by name first. If a column the question needs has no known name, or its values are in another form (text dates, text payment labels), both agents find it on their own and write a SQL conversion if needed. Code uses it only if both give the same value on every row and the rules that check that column pass. A column that was just renamed is a note. A conversion is a flag, because if both agents made the same mistake, every comparison would still agree.
-8. Each row has to be one metered NYC taxi trip. Anything else is refused, even with taxi column names and believable values.
+5. A payment type is never guessed; tips are only used to doubt one, and with no tip column the run is flagged.
+6. Times are NYC local time as recorded; epoch or zoned values the agents convert go to NYC time.
+7. A column with no known name or in another form (text dates, text labels) is used only if both agents pick the same values on every row and its rules pass: a note if renamed, a flag if converted.
+8. Each row must be one metered NYC taxi trip; anything else is refused, even with taxi column names.
 
 ## What I chose not to build
 
-- **A framework.** The flow is a straight line with one retry per agent, so the loop is about 75 lines we wrote and can read.
+- **A framework (LangGraph).** The flow is a straight line with one retry per agent, and the hard parts (keeping the agents apart, bounding their steps, the evidence trail) would be our own code either way. The loop is about 75 lines we wrote and can read.
 - **`calc` and `sample` tools, SQL parsing, figuring out why an agent got it wrong, `--replay`.** Matching code's table to the cent already proves *what* was computed. These would mostly explain *how*.
 - **Running builder and checker at the same time.** Doing them one after the other is simpler and costs about 30 s.
+- **Other file formats.** The brief says parquet, so only parquet is read (checked by its bytes, not its name). A CSV or anything else is refused with a reason, before any model call. CSV would be a small change, but it has no column types, so every value would arrive as text.
 - **A time or token budget for the whole run.** It's already bounded: at most 5 agent runs (2 builder, 2 checker, 1 audit), each capped at 15 steps (8 for the audit), 150k tokens, and 60 s per query.
 
 ## Another kind of file
@@ -123,7 +124,7 @@ Each agent is pinned to one provider with no fallback, at temperature 0. The two
 run.py                  the one command
 contract/revenue.toml   the taxi contract: question, columns, codes, definition, output, 20 rules
 harness/                the engine (no taxi knowledge): controller, screen, data and SQL guard, checks, agents, loop, trace, report
-tests/                  105 tests; fake models, no network
+tests/                  106 tests; fake models, no network
 examples/               three real runs
 scripts/calibrate.py    measures rule values across real files; used to set the thresholds
 NOTE.md                 how the agents split the work, and what the checker can't catch

@@ -3,9 +3,9 @@
   "transient": false,
   "file": "data/yellow_tripdata_2026-01.parquet",
   "file_sha256": "8b3933fe6f0d7b6d8826613c0dd724edc680ff7c49e2bd4c7635c05102728637",
-  "contract_sha256": "feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63",
-  "answer_sha": "ca147bd5f0f55e2ed884edd120f85b5ae3f1491d3a0d8c77207d1d56384a48fc",
-  "trace_head": "cbbe9fa190a079b5f630fc92f6d0ee9a6fa53b02a792f9086453fd1a507ed1b9",
+  "contract_sha256": "77e412be48ef1e68a1526c63b5f708e38557870b9d44318b8c0ae52bda93fb30",
+  "answer_sha": "3c668cf10427eba43414ca5ff079799c4b0d5bcc5f8f89e8c25483d6ee22ecbe",
+  "trace_head": "09bf761a6f2ae3db2d999388221a537a6782a8745fd2aa517e20eb079ee9d7af",
   "period": "2026-01",
   "counts": {
     "file_rows": 3724889,
@@ -51,8 +51,8 @@
       {
         "status": "submitted",
         "reason": "",
-        "steps": 8,
-        "tokens": 46023,
+        "steps": 10,
+        "tokens": 57527,
         "problem": null
       }
     ],
@@ -61,7 +61,7 @@
         "status": "submitted",
         "reason": "",
         "steps": 3,
-        "tokens": 17083,
+        "tokens": 17017,
         "problem": null
       }
     ]
@@ -69,17 +69,14 @@
   "audit": {
     "submitted": true,
     "probes": [
-      "EV-91e6a53ea3fa",
-      "EV-5d37febf9cfd",
-      "EV-f07f48f391c8",
-      "EV-be059dfe3ef1",
-      "EV-59ed7e000fde",
-      "EV-9951ec20fd96",
-      "EV-05a49a8cff93",
-      "EV-0a284faa990c"
+      "EV-6b192e898d88",
+      "EV-f7b0db27a2be",
+      "EV-3afe7fdad9ee",
+      "EV-24950633934f",
+      "EV-4da5dfb585dc"
     ],
-    "steps": 4,
-    "tokens": 26904
+    "steps": 3,
+    "tokens": 18152
   },
   "findings": [
     {
@@ -112,6 +109,206 @@
         "amount": -1213584.84,
         "value": 0.010734031306226613
       }
+    },
+    {
+      "rule_id": "audit_objection",
+      "outcome": "note",
+      "message": "Row with fare 2500.0 and gross 2500.0 on 2026-01-15, payment_type 1: pickup equals dropoff, distance 0, RatecodeID 99. Extreme value that dominates this cell's fare and gross sums.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "cells": [
+          {
+            "pickup_date": "2026-01-15",
+            "payment_type": 1
+          }
+        ],
+        "evidence_ids": [
+          "EV-4da5dfb585dc"
+        ]
+      }
+    },
+    {
+      "rule_id": "audit_objection",
+      "outcome": "note",
+      "message": "Row on 2026-01-17, payment_type 1: dropoff (19:18:18) is before pickup (19:30:00). Contract keeps it; it is an invalid trip record inside this cell.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "cells": [
+          {
+            "pickup_date": "2026-01-17",
+            "payment_type": 1
+          }
+        ],
+        "evidence_ids": [
+          "EV-4da5dfb585dc"
+        ]
+      }
+    },
+    {
+      "rule_id": "audit_objection",
+      "outcome": "note",
+      "message": "Two rows on 2026-01-22, payment_type 1 share pickup, dropoff, fare, total, and locations, differing only in trip_distance (1.09 vs 1.2). Likely a duplicate trip that is double-counted in trips and sums.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "cells": [
+          {
+            "pickup_date": "2026-01-22",
+            "payment_type": 1
+          }
+        ],
+        "evidence_ids": [
+          "EV-4da5dfb585dc",
+          "EV-3afe7fdad9ee"
+        ]
+      }
+    },
+    {
+      "rule_id": "audit_objection",
+      "outcome": "note",
+      "message": "payment_type 0 (labelled Flex Fare) has about 1.09M rows, and 88k of them record tip_amount>0. Tips are said to be recorded only for card payments, and the code 0 trip profile differs by day. The label may not match these rows; treat the code 0 cells with caution.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "cells": [
+          {
+            "pickup_date": "2026-01-01",
+            "payment_type": 0
+          },
+          {
+            "pickup_date": "2026-01-10",
+            "payment_type": 0
+          }
+        ],
+        "evidence_ids": [
+          "EV-f7b0db27a2be",
+          "EV-24950633934f"
+        ]
+      }
+    }
+  ],
+  "checked": [
+    {
+      "rule": "period_not_dominant",
+      "title": "No single month dominates",
+      "value": 1.0,
+      "result": "pass"
+    },
+    {
+      "rule": "out_of_period_rows",
+      "title": "Rows outside the period",
+      "value": 1.879e-06,
+      "result": "note"
+    },
+    {
+      "rule": "null_pickup",
+      "title": "Null pickup times",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "null_amounts",
+      "title": "Null fare or gross",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "codes_undocumented",
+      "title": "Payment codes outside the dictionary",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "one_code_dominates",
+      "title": "One payment code holds almost every row",
+      "value": 0.604,
+      "result": "pass"
+    },
+    {
+      "rule": "fare_share_of_gross",
+      "title": "Fare as a share of gross, file-wide",
+      "value": 0.7139,
+      "result": "pass"
+    },
+    {
+      "rule": "fare_scale",
+      "title": "Fares are in dollars",
+      "value": 15.6,
+      "result": "pass"
+    },
+    {
+      "rule": "gross_below_fare",
+      "title": "Gross at least fare",
+      "value": 0.9993,
+      "result": "pass"
+    },
+    {
+      "rule": "pickup_after_dropoff",
+      "title": "Pickup comes before dropoff",
+      "value": 1.0,
+      "result": "pass"
+    },
+    {
+      "rule": "trip_duration",
+      "title": "Rows last as long as taxi trips",
+      "value": 13.37,
+      "result": "pass"
+    },
+    {
+      "rule": "positive_totals",
+      "title": "Most trips are charged",
+      "value": 0.9891,
+      "result": "pass"
+    },
+    {
+      "rule": "null_payment_type",
+      "title": "Null payment type holds money",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "zero_row_days",
+      "title": "Days in the period with no trips",
+      "value": "no rows",
+      "result": "pass"
+    },
+    {
+      "rule": "implausible_trip_amount",
+      "title": "A single trip costs more than any metered trip can",
+      "value": "no rows",
+      "result": "pass"
+    },
+    {
+      "rule": "cash_with_tips",
+      "title": "Cash rows carrying card tips",
+      "value": 7.642e-05,
+      "result": "pass"
+    },
+    {
+      "rule": "card_tip_rate_low",
+      "title": "Card rows rarely tipped",
+      "value": 0.9061,
+      "result": "pass"
+    },
+    {
+      "rule": "duplicate_rows",
+      "title": "Exact duplicate rows",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "repeated_trips",
+      "title": "The same trip, repeated with only other columns differing",
+      "value": 1.074e-05,
+      "result": "pass"
+    },
+    {
+      "rule": "reversals_netted",
+      "title": "Reversals netted",
+      "value": 0.01073,
+      "result": "note"
     }
   ],
   "stages": [
@@ -133,22 +330,22 @@
     {
       "stage": "builder",
       "status": "ok",
-      "text": "8 steps, 46,023 tokens; mapping agrees, 155 of 155 cells exact; result EV-aa7042ea4810"
+      "text": "10 steps, 57,527 tokens; mapping agrees, 155 of 155 cells exact; result EV-2558a116409c"
     },
     {
       "stage": "checker",
       "status": "ok",
-      "text": "3 steps, 17,083 tokens; mapping agrees, 155 of 155 cells exact; result EV-a9cd2cc1c28e"
+      "text": "3 steps, 17,017 tokens; mapping agrees, 155 of 155 cells exact; result EV-7804bcb8373c"
     },
     {
       "stage": "audit",
       "status": "ok",
-      "text": "8 probes, 0 objection(s) as notes, 4 steps, 26,904 tokens"
+      "text": "5 probes, 4 objection(s) as notes, 3 steps, 18,152 tokens"
     }
   ],
   "models": {
     "builder": "deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8",
     "checker": "anthropic/claude-haiku-5.5 @ claude-on-aws"
   },
-  "seconds": 72.4
+  "seconds": 87.7
 }

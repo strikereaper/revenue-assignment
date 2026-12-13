@@ -312,3 +312,11 @@ def test_checks_cli_exit_code_follows_the_verdict(tmp_path, capsys):  # m3
 def test_engine_time_zone_is_utc_whatever_the_host(tmp_path):  # M3: agents' epoch conversions must agree
     ds = load(make_file(tmp_path))
     assert ds.con.execute("SELECT current_setting('TimeZone')").fetchone()[0] == "UTC"
+
+
+def test_every_rule_is_recorded_with_what_it_measured(tmp_path):
+    # The brief's trace must say what was checked: passing rules too, not only those that fired.
+    ev = evaluate(make_file(tmp_path), CONTRACT)
+    assert [r["rule"] for r in ev.checked] == [r.id for r in CONTRACT.rules]
+    assert all(r["result"] == "pass" or r["result"] in ("note", "flag") for r in ev.checked)
+    assert next(r for r in ev.checked if r["rule"] == "fare_share_of_gross")["value"] is not None

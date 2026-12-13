@@ -23,15 +23,42 @@ Each agent's result is the evidence ID of its own SQL query, stored in `evidence
 - **screen**: ok. pickup_at=tpep_pickup_datetime payment_type=payment_type fare=fare_amount gross=total_amount tip=tip_amount dropoff_at=tpep_dropoff_datetime
 - **load**: ok. 3,724,889 rows, sha 8b3933fe, engine locked
 - **checks**: ok. period 2026-01, 3,724,882 rows in scope, 7 excluded, 155 cells recomputed, 3 note
-- **builder**: ok. 8 steps, 46,023 tokens; mapping agrees, 155 of 155 cells exact; result EV-aa7042ea4810
-- **checker**: ok. 3 steps, 17,083 tokens; mapping agrees, 155 of 155 cells exact; result EV-a9cd2cc1c28e
-- **audit**: ok. 8 probes, 0 objection(s) as notes, 4 steps, 26,904 tokens
+- **builder**: ok. 10 steps, 57,527 tokens; mapping agrees, 155 of 155 cells exact; result EV-2558a116409c
+- **checker**: ok. 3 steps, 17,017 tokens; mapping agrees, 155 of 155 cells exact; result EV-7804bcb8373c
+- **audit**: ok. 5 probes, 4 objection(s) as notes, 3 steps, 18,152 tokens
 
 ## Flags and notes
 
 - **note** `layout`: Recognised layout: yellow.
 - **note** `out_of_period_rows`: 7 rows (0.000%) have pickups outside 2026-01 and are excluded.
 - **note** `reversals_netted`: 39,983 negative rows (1.07%) worth -1,213,584.84 are netted inside their cells.
+
+## Checks run
+
+Every rule in the contract, run by code on this file (20 rules). Thresholds and the numbers behind them are in the contract.
+
+| rule | what it checks | measured | result |
+|---|---|---:|---|
+| `period_not_dominant` | No single month dominates | 1.0 | pass |
+| `out_of_period_rows` | Rows outside the period | 1.879e-06 | note |
+| `null_pickup` | Null pickup times | 0.0 | pass |
+| `null_amounts` | Null fare or gross | 0.0 | pass |
+| `codes_undocumented` | Payment codes outside the dictionary | 0.0 | pass |
+| `one_code_dominates` | One payment code holds almost every row | 0.604 | pass |
+| `fare_share_of_gross` | Fare as a share of gross, file-wide | 0.7139 | pass |
+| `fare_scale` | Fares are in dollars | 15.6 | pass |
+| `gross_below_fare` | Gross at least fare | 0.9993 | pass |
+| `pickup_after_dropoff` | Pickup comes before dropoff | 1.0 | pass |
+| `trip_duration` | Rows last as long as taxi trips | 13.37 | pass |
+| `positive_totals` | Most trips are charged | 0.9891 | pass |
+| `null_payment_type` | Null payment type holds money | 0.0 | pass |
+| `zero_row_days` | Days in the period with no trips | no rows | pass |
+| `implausible_trip_amount` | A single trip costs more than any metered trip can | no rows | pass |
+| `cash_with_tips` | Cash rows carrying card tips | 7.642e-05 | pass |
+| `card_tip_rate_low` | Card rows rarely tipped | 0.9061 | pass |
+| `duplicate_rows` | Exact duplicate rows | 0.0 | pass |
+| `repeated_trips` | The same trip, repeated with only other columns differing | 1.074e-05 | pass |
+| `reversals_netted` | Reversals netted | 0.01073 | note |
 
 ## Column mapping
 
@@ -62,17 +89,21 @@ Each agent's result is the evidence ID of its own SQL query, stored in `evidence
 
 ## Audit (checker, phase 2)
 
-8 probes; objections are notes and do not change the verdict.
-Probes (evidence): EV-91e6a53ea3fa, EV-5d37febf9cfd, EV-f07f48f391c8, EV-be059dfe3ef1, EV-59ed7e000fde, EV-9951ec20fd96, EV-05a49a8cff93, EV-0a284faa990c.
+5 probes; objections are notes and do not change the verdict.
+Probes (evidence): EV-6b192e898d88, EV-f7b0db27a2be, EV-3afe7fdad9ee, EV-24950633934f, EV-4da5dfb585dc.
 
+- Row with fare 2500.0 and gross 2500.0 on 2026-01-15, payment_type 1: pickup equals dropoff, distance 0, RatecodeID 99. Extreme value that dominates this cell's fare and gross sums. (evidence EV-4da5dfb585dc)
+- Row on 2026-01-17, payment_type 1: dropoff (19:18:18) is before pickup (19:30:00). Contract keeps it; it is an invalid trip record inside this cell. (evidence EV-4da5dfb585dc)
+- Two rows on 2026-01-22, payment_type 1 share pickup, dropoff, fare, total, and locations, differing only in trip_distance (1.09 vs 1.2). Likely a duplicate trip that is double-counted in trips and sums. (evidence EV-4da5dfb585dc, EV-3afe7fdad9ee)
+- payment_type 0 (labelled Flex Fare) has about 1.09M rows, and 88k of them record tip_amount>0. Tips are said to be recorded only for card payments, and the code 0 trip profile differs by day. The label may not match these rows; treat the code 0 cells with caution. (evidence EV-f7b0db27a2be, EV-24950633934f)
 
 ## Run details
 
 - models: builder = deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8; checker = anthropic/claude-haiku-5.5 @ claude-on-aws
-- builder: submitted, 8 steps, 46,023 tokens
-- checker: submitted, 3 steps, 17,083 tokens
-- contract sha256 `feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63`
+- builder: submitted, 10 steps, 57,527 tokens
+- checker: submitted, 3 steps, 17,017 tokens
+- contract sha256 `77e412be48ef1e68a1526c63b5f708e38557870b9d44318b8c0ae52bda93fb30`
 - file sha256 `8b3933fe6f0d7b6d8826613c0dd724edc680ff7c49e2bd4c7635c05102728637`
-- answer_sha `ca147bd5f0f55e2ed884edd120f85b5ae3f1491d3a0d8c77207d1d56384a48fc`
-- trace head `cbbe9fa190a079b5f630fc92f6d0ee9a6fa53b02a792f9086453fd1a507ed1b9` (`trace.jsonl`; evidence in `evidence/`)
-- 72.4 s
+- answer_sha `3c668cf10427eba43414ca5ff079799c4b0d5bcc5f8f89e8c25483d6ee22ecbe`
+- trace head `09bf761a6f2ae3db2d999388221a537a6782a8745fd2aa517e20eb079ee9d7af` (`trace.jsonl`; evidence in `evidence/`)
+- 87.7 s

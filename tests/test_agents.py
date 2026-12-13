@@ -40,7 +40,8 @@ class StubLLM:
 
 
 def last_evidence(messages):
-    return json.loads(messages[-1]["content"])["evidence_id"]
+    tool = next(m for m in reversed(messages) if m["role"] == "tool")  # the loop may add a note after it
+    return json.loads(tool["content"])["evidence_id"]
 
 
 def submission(messages, **override):
@@ -117,10 +118,14 @@ def test_step_budget(env):
     assert result.status == "budget" and result.steps == 5
 
 
-def test_cannot_answer_needs_a_reason(env):
+def test_cannot_answer_needs_a_reason_backed_by_own_evidence(env):
+    refuse = lambda reason: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer", "reason": reason})]  # noqa: E731
     result = run(env, [lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer"})],
-                       lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
-                                              "reason": "no payment column"})]])
+                       lambda m: refuse("no payment column"),  # no evidence: refused by code
+                       lambda m: [("sql", {"query": "SELECT count(*) FROM v"})],
+                       lambda m: refuse(f"no payment column ({last_evidence(m)})")])
+    errors = [c["error"] for c in result.calls if c["tool"] == "submit"]
+    assert "needs a reason" in errors[0] and "must cite" in errors[1] and errors[2] is None
     assert result.status == "submitted" and env.accepted[0].status == "cannot_answer"
 
 
@@ -155,7 +160,7 @@ def test_checker_cannot_cite_builder_evidence(env):
 
     run(env, [lambda m: [("sql", {"query": RESULT_SQL})], lambda m: "x", lambda m: "y"])
     builder_eid = next(iter(env.store._items))
-    sub = submission([{"content": json.dumps({"evidence_id": builder_eid})}])[0][1]
+    sub = submission([{"role": "tool", "content": json.dumps({"evidence_id": builder_eid})}])[0][1]
     with pytest.raises(ToolError, match="not evidence you produced"):
         validate(sub, "checker", env.ds, CONTRACT, env.store)
 
@@ -203,7 +208,8 @@ def test_last_step_offers_only_submit(env):
             return super().chat(messages, tools)
 
     script = [lambda m, i=i: [("sql", {"query": f"SELECT {i}"})] for i in range(2)]
-    script += [lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer", "reason": "out of steps"})]]
+    script += [lambda m: [("submit", {"contract_sha": CONTRACT.sha256, "status": "cannot_answer",
+                                      "reason": f"out of steps ({last_evidence(m)})"})]]
     result = run_loop(Spy(script), "builder", "sys", "brief", env.tools, env.trace, Budget(max_steps=3, warn_at=2))
     assert offered[-1] == ["submit"] and offered[0] == ["profile", "sql", "submit"]
     assert result.status == "submitted"

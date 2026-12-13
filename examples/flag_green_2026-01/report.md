@@ -24,9 +24,9 @@ Each agent's result is the evidence ID of its own SQL query, stored in `evidence
 - **load**: ok. 40,272 rows, sha b0b188cd, engine locked
 - **agents map**: ok. pickup_at = lpep_pickup_datetime, dropoff_at = lpep_dropoff_datetime
 - **checks**: ok. period 2026-01, 40,250 rows in scope, 22 excluded, 147 cells recomputed, 1 flag, 5 note
-- **builder**: ok. 5 steps, 23,049 tokens; mapping agrees, 147 of 147 cells exact; result EV-a9a302199ad5
-- **checker**: ok. 3 steps, 16,727 tokens; mapping agrees, 147 of 147 cells exact; result EV-2327effc99a6
-- **audit**: ok. 6 probes, 0 objection(s) as notes, 6 steps, 39,834 tokens
+- **builder**: ok. 5 steps, 28,332 tokens; mapping agrees, 147 of 147 cells exact; result EV-d65f24300320
+- **checker**: ok. 3 steps, 16,168 tokens; mapping agrees, 147 of 147 cells exact; result EV-2327effc99a6
+- **audit**: ok. 7 probes, 1 objection(s) as notes, 6 steps, 37,008 tokens
 
 ## Flags and notes
 
@@ -36,6 +36,33 @@ Each agent's result is the evidence ID of its own SQL query, stored in `evidence
 - **note** `layout`: Not the layout the thresholds were calibrated on (yellow); every check still ran on it.
 - **note** `out_of_period_rows`: 22 rows (0.055%) have pickups outside 2026-01 and are excluded.
 - **note** `reversals_netted`: 120 negative rows (0.30%) worth -1,389.55 are netted inside their cells.
+
+## Checks run
+
+Every rule in the contract, run by code on this file (20 rules). Thresholds and the numbers behind them are in the contract.
+
+| rule | what it checks | measured | result |
+|---|---|---:|---|
+| `period_not_dominant` | No single month dominates | 0.9995 | pass |
+| `out_of_period_rows` | Rows outside the period | 0.0005463 | note |
+| `null_pickup` | Null pickup times | 0.0 | pass |
+| `null_amounts` | Null fare or gross | 0.0 | pass |
+| `codes_undocumented` | Payment codes outside the dictionary | 0.0 | pass |
+| `one_code_dominates` | One payment code holds almost every row | 0.6512 | pass |
+| `fare_share_of_gross` | Fare as a share of gross, file-wide | 0.6617 | pass |
+| `fare_scale` | Fares are in dollars | 12.8 | pass |
+| `gross_below_fare` | Gross at least fare | 0.9992 | pass |
+| `pickup_after_dropoff` | Pickup comes before dropoff | 1.0 | pass |
+| `trip_duration` | Rows last as long as taxi trips | 12.88 | pass |
+| `positive_totals` | Most trips are charged | 0.9956 | pass |
+| `null_payment_type` | Null payment type holds money | 0.1761 | flag |
+| `zero_row_days` | Days in the period with no trips | no rows | pass |
+| `implausible_trip_amount` | A single trip costs more than any metered trip can | no rows | pass |
+| `cash_with_tips` | Cash rows carrying card tips | 0.0 | pass |
+| `card_tip_rate_low` | Card rows rarely tipped | 0.9069 | pass |
+| `duplicate_rows` | Exact duplicate rows | 0.0 | pass |
+| `repeated_trips` | The same trip, repeated with only other columns differing | 0.0 | pass |
+| `reversals_netted` | Reversals netted | 0.002981 | note |
 
 ## Column mapping
 
@@ -66,17 +93,18 @@ Each agent's result is the evidence ID of its own SQL query, stored in `evidence
 
 ## Audit (checker, phase 2)
 
-6 probes; objections are notes and do not change the verdict.
-Probes (evidence): EV-e3aa9f16395e, EV-a4f6979537ab, EV-26ec070f4e10, EV-22d2afed4174, EV-f8ff2a18ac6c, EV-e4bf9220b831.
+7 probes; objections are notes and do not change the verdict.
+Probes (evidence): EV-f57c0d2da586, EV-ed70a4ea9d6f, EV-20d8aa06380b, EV-197b1061c592, EV-371dfe296734, EV-aa7263788f2a, EV-d13f47e12ba3.
 
+- The null payment_type group (5,414 rows in period) has 1,144 rows with tip>0, avg total ~31.7, and no RatecodeID or congestion_surcharge. Looks like card trips with a missing code or a different record format. Kept per contract, but the null group may be misleading. (evidence EV-aa7263788f2a, EV-d13f47e12ba3)
 
 ## Run details
 
 - models: builder = deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8; checker = anthropic/claude-haiku-5.5 @ claude-on-aws
-- builder: submitted, 5 steps, 23,049 tokens
-- checker: submitted, 3 steps, 16,727 tokens
-- contract sha256 `feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63`
+- builder: submitted, 5 steps, 28,332 tokens
+- checker: submitted, 3 steps, 16,168 tokens
+- contract sha256 `77e412be48ef1e68a1526c63b5f708e38557870b9d44318b8c0ae52bda93fb30`
 - file sha256 `b0b188cd9ded91a9dfc931d9250aaca09fe388355d87802422707c6fc14762e0`
-- answer_sha `b0985683605f96f7f727b7273382b472312f41e11031f863ed6bda787036d891`
-- trace head `0b1f77203bf83d2f5d02455206035c073a7ba9cc656f67e063265fd449ea52b8` (`trace.jsonl`; evidence in `evidence/`)
-- 51.6 s
+- answer_sha `c1207718d12e16312952e7e7a47660df9592c97ed8c98310bdde9753903d1d8f`
+- trace head `51b4ca1121790abeb4ac9edd42dbb42abc07278c8831f456562b27ada2f29f76` (`trace.jsonl`; evidence in `evidence/`)
+- 60.0 s

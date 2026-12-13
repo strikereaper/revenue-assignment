@@ -3,9 +3,9 @@
   "transient": false,
   "file": "data/green_tripdata_2026-01.parquet",
   "file_sha256": "b0b188cd9ded91a9dfc931d9250aaca09fe388355d87802422707c6fc14762e0",
-  "contract_sha256": "feb26c619388ee04dbe00b36f1e6c1651114e3c69fd9103423cf08bdad4f8e63",
-  "answer_sha": "b0985683605f96f7f727b7273382b472312f41e11031f863ed6bda787036d891",
-  "trace_head": "0b1f77203bf83d2f5d02455206035c073a7ba9cc656f67e063265fd449ea52b8",
+  "contract_sha256": "77e412be48ef1e68a1526c63b5f708e38557870b9d44318b8c0ae52bda93fb30",
+  "answer_sha": "c1207718d12e16312952e7e7a47660df9592c97ed8c98310bdde9753903d1d8f",
+  "trace_head": "51b4ca1121790abeb4ac9edd42dbb42abc07278c8831f456562b27ada2f29f76",
   "period": "2026-01",
   "counts": {
     "file_rows": 40272,
@@ -52,7 +52,7 @@
         "status": "submitted",
         "reason": "",
         "steps": 5,
-        "tokens": 23049,
+        "tokens": 28332,
         "problem": null
       }
     ],
@@ -61,7 +61,7 @@
         "status": "submitted",
         "reason": "",
         "steps": 3,
-        "tokens": 16727,
+        "tokens": 16168,
         "problem": null
       }
     ]
@@ -69,15 +69,16 @@
   "audit": {
     "submitted": true,
     "probes": [
-      "EV-e3aa9f16395e",
-      "EV-a4f6979537ab",
-      "EV-26ec070f4e10",
-      "EV-22d2afed4174",
-      "EV-f8ff2a18ac6c",
-      "EV-e4bf9220b831"
+      "EV-f57c0d2da586",
+      "EV-ed70a4ea9d6f",
+      "EV-20d8aa06380b",
+      "EV-197b1061c592",
+      "EV-371dfe296734",
+      "EV-aa7263788f2a",
+      "EV-d13f47e12ba3"
     ],
     "steps": 6,
-    "tokens": 39834
+    "tokens": 37008
   },
   "findings": [
     {
@@ -144,6 +145,142 @@
         "amount": -1389.55,
         "value": 0.0029813664596273293
       }
+    },
+    {
+      "rule_id": "audit_objection",
+      "outcome": "note",
+      "message": "The null payment_type group (5,414 rows in period) has 1,144 rows with tip>0, avg total ~31.7, and no RatecodeID or congestion_surcharge. Looks like card trips with a missing code or a different record format. Kept per contract, but the null group may be misleading.",
+      "action": null,
+      "cells": null,
+      "details": {
+        "cells": [],
+        "evidence_ids": [
+          "EV-aa7263788f2a",
+          "EV-d13f47e12ba3"
+        ]
+      }
+    }
+  ],
+  "checked": [
+    {
+      "rule": "period_not_dominant",
+      "title": "No single month dominates",
+      "value": 0.9995,
+      "result": "pass"
+    },
+    {
+      "rule": "out_of_period_rows",
+      "title": "Rows outside the period",
+      "value": 0.0005463,
+      "result": "note"
+    },
+    {
+      "rule": "null_pickup",
+      "title": "Null pickup times",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "null_amounts",
+      "title": "Null fare or gross",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "codes_undocumented",
+      "title": "Payment codes outside the dictionary",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "one_code_dominates",
+      "title": "One payment code holds almost every row",
+      "value": 0.6512,
+      "result": "pass"
+    },
+    {
+      "rule": "fare_share_of_gross",
+      "title": "Fare as a share of gross, file-wide",
+      "value": 0.6617,
+      "result": "pass"
+    },
+    {
+      "rule": "fare_scale",
+      "title": "Fares are in dollars",
+      "value": 12.8,
+      "result": "pass"
+    },
+    {
+      "rule": "gross_below_fare",
+      "title": "Gross at least fare",
+      "value": 0.9992,
+      "result": "pass"
+    },
+    {
+      "rule": "pickup_after_dropoff",
+      "title": "Pickup comes before dropoff",
+      "value": 1.0,
+      "result": "pass"
+    },
+    {
+      "rule": "trip_duration",
+      "title": "Rows last as long as taxi trips",
+      "value": 12.88,
+      "result": "pass"
+    },
+    {
+      "rule": "positive_totals",
+      "title": "Most trips are charged",
+      "value": 0.9956,
+      "result": "pass"
+    },
+    {
+      "rule": "null_payment_type",
+      "title": "Null payment type holds money",
+      "value": 0.1761,
+      "result": "flag"
+    },
+    {
+      "rule": "zero_row_days",
+      "title": "Days in the period with no trips",
+      "value": "no rows",
+      "result": "pass"
+    },
+    {
+      "rule": "implausible_trip_amount",
+      "title": "A single trip costs more than any metered trip can",
+      "value": "no rows",
+      "result": "pass"
+    },
+    {
+      "rule": "cash_with_tips",
+      "title": "Cash rows carrying card tips",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "card_tip_rate_low",
+      "title": "Card rows rarely tipped",
+      "value": 0.9069,
+      "result": "pass"
+    },
+    {
+      "rule": "duplicate_rows",
+      "title": "Exact duplicate rows",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "repeated_trips",
+      "title": "The same trip, repeated with only other columns differing",
+      "value": 0.0,
+      "result": "pass"
+    },
+    {
+      "rule": "reversals_netted",
+      "title": "Reversals netted",
+      "value": 0.002981,
+      "result": "note"
     }
   ],
   "stages": [
@@ -170,22 +307,22 @@
     {
       "stage": "builder",
       "status": "ok",
-      "text": "5 steps, 23,049 tokens; mapping agrees, 147 of 147 cells exact; result EV-a9a302199ad5"
+      "text": "5 steps, 28,332 tokens; mapping agrees, 147 of 147 cells exact; result EV-d65f24300320"
     },
     {
       "stage": "checker",
       "status": "ok",
-      "text": "3 steps, 16,727 tokens; mapping agrees, 147 of 147 cells exact; result EV-2327effc99a6"
+      "text": "3 steps, 16,168 tokens; mapping agrees, 147 of 147 cells exact; result EV-2327effc99a6"
     },
     {
       "stage": "audit",
       "status": "ok",
-      "text": "6 probes, 0 objection(s) as notes, 6 steps, 39,834 tokens"
+      "text": "7 probes, 1 objection(s) as notes, 6 steps, 37,008 tokens"
     }
   ],
   "models": {
     "builder": "deepseek/deepseek-v4.1-flash-1017 @ tenstorrent/fp8",
     "checker": "anthropic/claude-haiku-5.5 @ claude-on-aws"
   },
-  "seconds": 51.6
+  "seconds": 60.0
 }

@@ -90,7 +90,7 @@ def brief(contract: Contract, period: Period | None, ds: Dataset, column_profile
     return f"""TASK: {contract.question}
 
 ROWS: each row of v must be {contract.subject}. If the rows of v are something else, submit status
-"cannot_answer" and say what they are; do not map another kind of data onto these roles.
+"cannot_answer" and say what they are, citing your evidence; do not map another kind of data onto these roles.
 
 PERIOD: {period_line}
 
@@ -128,7 +128,8 @@ def submission_schema(contract: Contract) -> dict:
     return {"type": "object", "properties": {
         "contract_sha": {"type": "string"},
         "status": {"type": "string", "enum": ["ok", "cannot_answer"]},
-        "reason": {"type": "string", "description": "Required when status is cannot_answer."},
+        "reason": {"type": "string", "description": "Required when status is cannot_answer: why, citing the "
+                   "evidence ID of at least one of your own profile or sql results that shows it."},
         "mapping": {"type": "object", "properties": {r: role_choice for r in contract.roles},
                     "description": "The column you chose for each required role (and any optional role you found), "
                                    "with the evidence IDs you relied on."},
@@ -188,8 +189,13 @@ def validate(sub: dict, agent: str, ds: Dataset, contract: Contract, store: Evid
         problems.append("contract_sha does not match the CONTRACT SHA in your brief.")
     status = sub.get("status")
     if status == "cannot_answer":
-        if not sub.get("reason"):
+        reason = sub.get("reason") or ""
+        cited = [e for e in re.findall(r"EV-[0-9a-f]{12}", reason) if e in store and store.get(e).producer == agent]
+        if not reason:
             problems.append("cannot_answer needs a reason.")
+        elif not cited:  # a refusal comes from the data too, not from the column list alone
+            problems.append("cannot_answer must cite, in its reason, the evidence ID of at least one of your own "
+                            "profile or sql results that shows why.")
         if problems:
             raise ToolError(" ".join(problems))
         return Accepted("cannot_answer", sub["reason"], {}, None, {})

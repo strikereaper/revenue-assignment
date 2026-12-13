@@ -46,6 +46,7 @@ class Evaluation:
     sql_globals: dict[str, str] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
     table: list[dict[str, Any]] | None = None
+    checked: list[dict[str, Any]] = field(default_factory=list)  # every rule: what it measured and what it decided
 
 
 # --- Check: loaded data
@@ -108,9 +109,16 @@ def check(ds: Dataset, contract: Contract, mapping: dict[str, str], findings: li
     counts = {"file_rows": ds.n_rows, "in_scope": in_scope, "outside_period": outside, "null_amounts": null_amounts,
               "excluded": outside + null_amounts}
 
+    checked = []
     for rule in contract.rules:
-        if all(r in mapping for r in rule.requires):
-            findings.extend(_run_rule(con, rule, sql_globals, {"period": period}))
+        missing = [r for r in rule.requires if r not in mapping]
+        if missing:
+            checked.append({"rule": rule.id, "title": rule.title, "value": None, "result": f"skipped (no {', '.join(missing)})"})
+            continue
+        found, values = _run_rule(con, rule, sql_globals, {"period": period})
+        findings.extend(found)
+        checked.append({"rule": rule.id, "title": rule.title, "value": _measured(values),
+                        "result": _worst(found) or "pass"})
     findings.extend(_unconfirmed(contract, mapping))
 
     table = None
@@ -118,7 +126,20 @@ def check(ds: Dataset, contract: Contract, mapping: dict[str, str], findings: li
         table = recompute(con, contract)
         findings.extend(reconcile(con, contract, table, counts))
         table = None if refused(findings) else withhold(table, contract, findings)
-    return Evaluation(decide(findings), findings, mapping, period, sql_globals, counts, table)
+    return Evaluation(decide(findings), findings, mapping, period, sql_globals, counts, table, checked)
+
+
+def _worst(found: list[Finding]) -> str | None:
+    order = ["refuse_absent", "refuse_failed", "withhold", "flag", "note"]
+    return min((f.outcome for f in found), key=order.index, default=None)
+
+
+def _measured(values: list[Any]) -> Any:
+    """The value a rule measured, for the record. A rule that lists offending rows reports how many."""
+    values = [v for v in values if v is not None]
+    if len(values) > 1:
+        return f"{len(values)} rows"
+    return float(f"{float(values[0]):.4g}") if values else "no rows"
 
 
 def _unconfirmed(contract: Contract, mapping: dict[str, str]) -> list[Finding]:
@@ -171,14 +192,15 @@ def _says_so(ds: Dataset, contract: Contract, period: str) -> list[Finding]:
     return out
 
 
-def _run_rule(con, rule: Rule, sql_globals: dict, msg_globals: dict) -> list[Finding]:
+def _run_rule(con, rule: Rule, sql_globals: dict, msg_globals: dict) -> tuple[list[Finding], list[Any]]:
+    """The rule's findings, and every value it measured (kept for the record even when it passes)."""
     try:
         cur = con.execute(rule.render_sql(sql_globals))
         names = [d[0] for d in cur.description]
         rows = [dict(zip(names, row)) for row in cur.fetchall()]
     except duckdb.Error as e:
         # A rule we can't evaluate means we can't prove the answer.
-        return [Finding(rule.id, "refuse_failed", f"Rule {rule.id!r} could not be evaluated: {e}")]
+        return [Finding(rule.id, "refuse_failed", f"Rule {rule.id!r} could not be evaluated: {e}")], []
 
     findings = []
     for row in rows:
@@ -193,7 +215,7 @@ def _run_rule(con, rule: Rule, sql_globals: dict, msg_globals: dict) -> list[Fin
             cells = rule.cells if rule.cells == "all" else {d: _as_list(row.get(d)) for d in rule.cells}
         findings.append(Finding(rule.id, band.outcome, _format(rule, row, msg_globals),
                                 action=rule.action if acts else None, cells=cells, details=row))
-    return findings
+    return findings, [row.get("value") for row in rows]
 
 
 def _format(rule: Rule, row: dict, msg_globals: dict) -> str:

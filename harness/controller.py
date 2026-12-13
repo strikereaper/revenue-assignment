@@ -76,6 +76,7 @@ class Run:
     audit: AuditRun | None = None
     shipped: list[dict[str, Any]] | None = None
     stages: list[dict] = field(default_factory=list)
+    checked: list[dict] = field(default_factory=list)  # every rule code ran: what it measured, what it decided
 
 
 # --- Stages
@@ -152,7 +153,9 @@ def _code_checks(run: Run) -> bool:
     ev = check(ds, run.contract, run.mapping, findings)
     for view in ENGINE_VIEWS:
         ds.con.execute(f"DROP VIEW IF EXISTS {view}")
-    run.period, run.counts, run.reference = ev.period, ev.counts, ev.table
+    run.period, run.counts, run.reference, run.checked = ev.period, ev.counts, ev.table, ev.checked
+    if ev.checked:
+        run.trace.event("controller", "rules", checked=ev.checked)
     if refused(findings):
         _stop(run, "checks")
         return False
